@@ -83,7 +83,7 @@ Die Schlüssel sind ab 6.0.0 die Namen der [Namensliste](docs/NAMENSLISTE.de.md)
 | `language` | `auto` | `auto`, `de`, `en`, `fr` oder `ja` |
 | `profil` | `auto` | `auto` erkennt die passende Variante selbst, `keins` ohne Profil (nur eingetragene Entitäten), sonst die Kennung einer Variante wie `heishamon_lutarym`, `heishamon` (HeishaMon über MQTT), `vicare`, `luxtronik2`; Liste in der [Anleitung](docs/GERAETEPROFIL.de.md) |
 | `buffer_present` | `auto` | Heizungspuffer: `auto` aus TOP99, `true` oder `false` |
-| `cop_reference` | leer | Datenblatt für den COP-Vergleich: `panasonic_tcap_m_12` (Panasonic Aquarea T-CAP M 12 kW, WH-WXG12ME5/ME8). Nur damit färbt der Reiter COP jeden Lauf: grün ab 92 % des Datenblatts (Toleranz −8 %, HP KEYMARK), gelb darunter, außerhalb der Prüfpunkte nur geschätzt, als Schätzung gekennzeichnet und blass gezeichnet. Leer: COP ohne Bewertung |
+| `cop_reference` | leer | Baureihe der Wärmepumpe, nur für den Normalbereich des Anlagendrucks: `panasonic_tcap_m_12` (Panasonic Aquarea T-CAP M 12 kW, WH-WXG12ME5/ME8). Leer: laut HeishaMon (TOP92). Den COP zeigt die Karte ohne Bewertung |
 | `dhw_usable_temp` | leer | Speichertemperatur in °C, unter der das Warmwasser als nicht mehr nutzbar gilt. Für die Haltezeit im Fenster „Warmwasser beobachten“ (Knopf im Fenster der Wärmepumpe). Leer: Spalte ohne Wert |
 | `heat_load_kw` | leer | Norm-Heizlast des Hauses in kW (DIN EN 12831). Mit `design_outdoor_temp`, `hp_capacity_kw` und der Heizgrenze TOP77 rechnet die Analyse den Bivalenzpunkt und vergleicht „Heizstab ein unter“ (TOP78) und die Laufzeit des Heizstabs damit |
 | `design_outdoor_temp` | leer | Norm-Außentemperatur des Standorts in °C, z. B. aus der BWP-Klimakarte nach Postleitzahl |

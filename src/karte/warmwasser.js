@@ -32,7 +32,6 @@
 import { abtauReihe, escapeHtml, fmt, indexBis, zustandAn, zustandVon } from "../hilfsfunktionen.js";
 import { tf } from "../texte.js";
 import { energie, lueckenhaft, mittel, ventilAbschnitte, verdichterLaeufe, verdichterZustand } from "./auswertung.js";
-import { datenblattSchaetzung, TOLERANZ } from "./datenblatt.js";
 import { sgReihe, sgVerstaerkt } from "./sgstufen.js";
 import { tQuantil, wls } from "./statistik.js";
 
@@ -148,7 +147,7 @@ function tagEnde(t) {
 }
 
 /** Zerlegt den Verlauf in Ladungen mit allen Messwerten. */
-export function wwLadungen(d, ref) {
+export function wwLadungen(d) {
   // Je Ventilabschnitt Warmwasser die Verdichterlaeufe darin.
   const abschnitte = ventilAbschnitte(d.ventil, d.t0, d.t1)
     .filter((x) => x.ww)
@@ -193,21 +192,10 @@ export function wwLadungen(d, ref) {
     l.tagMax = tm ? tm.v : null;
     l.tagMaxZeit = tm ? tm.t : null;
     l.tagVoll = d.t0 <= ta && d.t1 >= tb;
-    // Vergleich mit dem Datenblatt wie im Reiter COP.
-    l.copErwartet = null;
-    l.copGeschaetzt = false;
-    if (ref && l.cop !== null && l.aussen !== null && l.vorlauf !== null) {
-      const s = datenblattSchaetzung(ref, l.aussen, l.vorlauf);
-      if (s && s.wert) {
-        l.copErwartet = s.wert;
-        l.copGeschaetzt = s.geschaetzt;
-      }
-    }
     l.vollstaendig = !l.angeschnitten && !l.laufend && !l.luecke;
     l.plan = (d.planStarts || []).some((s) => s >= a.von - WW_PLAN_VOR && s <= a.bis);
     // SG Ready: Ladungen mit Stufe 3 oder 4 zaehlen nicht.
     l.sg = Boolean(d.sg && sgVerstaerkt(d.sg, a.von, a.bis));
-    l.stufe = l.vollstaendig && !l.sg && l.copErwartet ? (l.cop / l.copErwartet >= TOLERANZ ? "gut" : "unter") : null;
     out.push(l);
   });
   return out;
@@ -902,7 +890,7 @@ export const warmwasserKarte = {
         : t("ww_kein_verlauf"));
       return;
     }
-    const laden = wwLadungen(d, this._copReferenz());
+    const laden = wwLadungen(d);
     const schwelle = this._wwSchwelle();
     const zeit = (x) => {
       const z = new Date(x);
@@ -974,10 +962,6 @@ export const warmwasserKarte = {
         if (l.luecke) zusatz.push(t("ww_luecke"));
         if (l.pausen) zusatz.push(tf(t("ww_pausen"), { n: l.pausen }));
         if (l.plan) zusatz.push(t("ww_plan"));
-        const copKlasse = l.stufe ? ` class="lhc-ww-${l.stufe}${l.copGeschaetzt ? " blass" : ""}"` : "";
-        const copTitel = l.copErwartet
-          ? ` title="${escapeHtml(tf(t("ww_cop_titel"), { e: fmt(l.copErwartet, 1), p: fmt((l.cop / l.copErwartet) * 100, 0) }) + (l.copGeschaetzt ? ` · ${t("a_c_geschaetzt")}` : ""))}"`
-          : "";
         const min = (v) => (v === null ? "--" : `${fmt(v, 0)} min`);
         const k = (v) => (v === null ? "--" : `${fmt(v, 2)} kWh`);
         const tagMax = l.tagMax === null ? "--" : `${grad(l.tagMax)} ${uhr(l.tagMaxZeit)}`;
@@ -990,7 +974,7 @@ export const warmwasserKarte = {
           <td>${escapeHtml(grad(l.vorlauf))}</td>
           <td>${escapeHtml(k(l.strom))}</td>
           <td>${escapeHtml(k(l.waerme))}</td>
-          <td${copKlasse}${copTitel}>${escapeHtml(fmt(l.cop, 1))}</td>
+          <td>${escapeHtml(fmt(l.cop, 1))}</td>
           <td>${escapeHtml(min(l.abtau))}</td>
           <td>${escapeHtml(min(l.stab))}</td>
           ${mitPv ? `<td>${escapeHtml(l.pv === null ? "--" : `${fmt(l.pv / 1000, 1)} kW`)}</td>` : ""}
@@ -1004,7 +988,6 @@ export const warmwasserKarte = {
       integ ? t("ww_f_integration") : "",
       t("ww_f_erkennung"),
       laden.some((l) => l.plan) ? t("ww_f_plan") : "",
-      this._copReferenz() ? t("ww_f_datenblatt") : "",
       t(d.sgEingerichtet ? "ww_f_sg" : "ww_f_sg_ohne"),
     ].filter(Boolean);
     return `<div class="lhc-ww-scroll"><table class="lhc-ww-tabelle"><thead><tr>${kopf}</tr></thead><tbody>${zeilen}</tbody></table></div>
@@ -1375,10 +1358,9 @@ export const warmwasserKarte = {
         laden = true;
         start = t;
         const a = aussenBei(t);
-        // COP nahe am Datenblatt der T-CAP M 12 kW, 90 bis 99 % davon.
-        const db = datenblattSchaetzung("panasonic_tcap_m_12", a, 52);
+        // COP nachgebildet: Anteil am Carnot-COP zwischen 0,38 und 0,42.
         const k = Math.floor((t - tag0) / TAG);
-        const cop = (db && db.wert ? db.wert : 0.42 * ((55 + 273.15) / (55 - a))) * (0.9 + (k % 4) * 0.03);
+        const cop = 0.42 * ((55 + 273.15) / (55 - a)) * (0.9 + (k % 4) * 0.03);
         add("ventil", t, 1);
         add("vd", t, 45);
         add("vorlauf", t, 52);

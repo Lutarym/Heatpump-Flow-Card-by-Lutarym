@@ -30,9 +30,8 @@
  *    keine Quelle eine Grenze: nur Messwert.
  *  - Taktung: Ziel 10 bis 20 min je Start (BWP), 42watt "Taktung"; siehe
  *    taktStufe in auswertung.js. Eine feste Grenze fuer Starts gibt es nicht.
- *  - COP: Vergleich mit dem Datenblatt des im Editor gewaehlten Geraets bei
- *    gleicher Aussen- und Vorlauftemperatur, Toleranz -8 % (HP KEYMARK),
- *    siehe datenblatt.js. Ohne Datenblatt nur Messwert.
+ *  - COP der Heizlaeufe und Warmwasserladungen: nur Messwert, ohne Bewertung
+ *    und ohne Vergleich mit Werten des Herstellers (ab 6.1.0).
  *  - Bivalenzpunkt der Anlage: aus Heizlast, Norm-Aussentemperatur des
  *    Standorts und Heizleistung der Waermepumpe (Editor) und der Heizgrenze
  *    TOP77, siehe _anBivalenz (BWP-Leitfaden Waermepumpendimensionierung,
@@ -78,8 +77,8 @@
  */
 import { fmt, indexBis, numState, rawState, stellbar } from "../hilfsfunktionen.js";
 import { tf } from "../texte.js";
-import { abtauungen, anAbschnitte, copStufe, copSumme, mittel, taktStufe, ventilAbschnitte } from "./auswertung.js";
-import { TOLERANZ } from "./datenblatt.js";
+import { abtauungen, anAbschnitte, copSumme, laufVollstaendig, mittel, taktStufe, ventilAbschnitte } from "./auswertung.js";
+import { BAUREIHEN } from "../konstanten.js";
 import { KURVE } from "../namen.js";
 
 export const QUELLEN = {
@@ -88,9 +87,6 @@ export const QUELLEN = {
   vorlauf: ["42watt: Vorlauftemperatur (Bosch, Viessmann, VZ RLP)", "https://www.42watt.de/magazin/vorlauftemperatur-warmepumpe"],
   puffer: ["Panasonic Servicehandbuch: Pufferziel", "https://www.manualslib.com/manual/1273892/Panasonic-Wh-Sdc09h3e8.html?page=104"],
   taktung: ["42watt: Taktung (BWP, Fraunhofer)", "https://42watt.de/magazin/taktung-warmepumpe"],
-  cop: ["Panasonic: Aquarea T-CAP M, Katalog 2025", "https://cdn.aircon.panasonic.eu/uploads/DE/Catalogues/2025/DE-LFLTAQM2501.pdf"],
-  pana_m_ww: ["Panasonic: Aquarea T-CAP M, Katalog 2026, S. 21: Warmwasser (nur All-in-One 185 l)", "https://cdn.aircon.panasonic.eu/uploads/DE/Catalogues/2026/26_0006_DE-LFLTAQM_26-01_V3.pdf"],
-  keymark: ["HP KEYMARK, Annex A: Toleranz COP −8 %", "https://www.dincertco.de/media/dincertco/dokumente_1/certification_schemes/w%C3%A4rmepumpen_heat-pump_keymark_annex-a.pdf"],
   wirkungsgrad: ["42watt: Wirkungsgrad (COP, Carnot)", "https://42watt.de/magazin/wirkungsgrad-warmepumpe"],
   bivalenz: ["42watt: Bivalenzpunkt", "https://42watt.de/magazin/bivalenzpunkt-warmepumpe-einfach-erklart"],
   bwp_dim: ["BWP: Leitfaden Wärmepumpendimensionierung", "https://www.waermepumpe.de/fileadmin/user_upload/waermepumpe/07_Publikationen/BWP_LF_WPDimensionierung.pdf"],
@@ -411,18 +407,17 @@ export const analyseKarte = {
 
   /**
    * Baureihe fuer den Normalbereich des Wasserdrucks. "M" fuer die Aquarea
-   * M-Serie: Datenblatt im Editor oder TOP92 (HeishaMon, zehn Bytes) mit
+   * M-Serie: Baureihe im Editor oder TOP92 (HeishaMon, zehn Bytes) mit
    * den Bytes 12 D7, wie bei allen M-Modellen in HeishaMon HeatPumpType.md
    * (Stand 4.4.1; die Erkennung daran ist eigene Festlegung). "andere" fuer
    * eine andere Panasonic-Baureihe laut TOP92, "unbekannt" fuer Panasonic
    * ohne diese Angaben, null fuer andere Hersteller.
    */
   _anPanaSerie() {
-    if (this._copReferenz() === "panasonic_tcap_m_12") return "M";
+    if (this._config.demo || BAUREIHEN[this._config.cop_reference]) return "M";
     // Panasonic laut Hersteller in der Variante des Profils.
     const v = this._variante();
-    const panasonic = Boolean(this._config.demo)
-      || Boolean(v && (v.geraete || []).some((g) => (g.hersteller || []).includes("Panasonic")));
+    const panasonic = Boolean(v && (v.geraete || []).some((g) => (g.hersteller || []).includes("Panasonic")));
     if (!panasonic) return null;
     const m = this._int("TOP92");
     const roh = m && m.roh ? m.roh.trim().toUpperCase() : "";
@@ -540,10 +535,7 @@ export const analyseKarte = {
     // keinen Vorschlag, steht dort warum.
     const punkt = (p) => {
       const q = { text: "", tipp: "", wertText: "", richt: "", aktion: null, ohne: "", ...p };
-      if (!MIT_KNOPF.includes(q.stufe)) {
-        q.aktion = null;
-        q.laeufe = null;
-      }
+      if (!MIT_KNOPF.includes(q.stufe)) q.aktion = null;
       if (!AUFFAELLIG.includes(q.stufe)) {
         q.ohne = "";
         q.tipp = "";
@@ -703,77 +695,33 @@ export const analyseKarte = {
         text: t(d ? "a_keine_laeufe" : "an_keine_daten"), quelle: "taktung" });
     }
 
-    // COP der Heizlaeufe gegenueber dem Datenblatt des im Editor gewaehlten
-    // Geraets: alle bewerteten Laeufe ab 92 % in Ordnung; einzelne darunter
-    // bei einem Mittel ab 92 % leichte Abweichung, ein Mittel darunter
-    // ausserhalb der Toleranz (Aufteilung wie bei der Taktung, eigene
-    // Festlegung). Ohne Datenblatt oder Lauf im Bereich der Pruefpunkte nur
-    // Messwert.
+    // COP der Heizlaeufe: nur Messwert (ab 6.1.0). Die Laeufe lassen sich
+    // einzeln ansehen, neuester zuerst.
     const heizCop = laeufe.filter((l) => !l.ww && l.cop !== null);
     if (heizCop.length) {
       // Waerme durch Strom der Heizlaeufe; ohne Energiewerte das Mittel
       // nach Laufzeit.
       const summe = copSumme(heizCop, "heiz");
       const c = summe !== null ? summe : gewichtet(heizCop, (l) => l.cop);
-      const copText = t(summe !== null ? "an_w_cop" : "an_w_cop_zeit");
-      const ref = this._copReferenz();
-      const bewertet = heizCop.filter((l) => copStufe(l));
-      if (ref && bewertet.length) {
-        const q = gewichtet(bewertet, (l) => l.copQuote);
-        // Laeufe unter 92 %, schlechtester zuerst: Die Analyse je Lauf nennt
-        // Ursachen und, wo belegt, einen Vorschlag (wie im Reiter COP).
-        const unter = bewertet.filter((l) => copStufe(l) === "unter").sort((a, b) => a.copQuote - b.copQuote);
-        const u = unter.length;
-        const stufe = q < TOLERANZ ? "hinweis" : u ? "leicht" : "ok";
-        punkt({
-          gruppe: "heiz", id: "cop", stufe, titel: t("an_t_cop"), wert: z(c),
-          wertText: `${copText} · ${tf(t("an_w_cop_dbl"), { p: z(q * 100, 0) })}`, richt: t("an_r_cop"),
-          text: tf(t(u ? "an_cop_unter" : "an_cop_ok"), { u, n: bewertet.length }),
-          quelle: ["cop", "keymark"], ohne: t("an_ov_cop"),
-          schritt: u ? tf(t(u === 1 ? "an_sr_cop1" : "an_sr_cop"), { u }) : "", laeufe: u ? unter : null,
-        });
-      } else {
-        punkt({
-          gruppe: "heiz", id: "cop", stufe: "info", titel: t("an_t_cop"), wert: z(c), wertText: copText,
-          text: t(ref ? "an_cop_ohne_punkte" : "an_cop_ohne_ref"), quelle: "",
-        });
-      }
+      punkt({
+        gruppe: "heiz", id: "cop", stufe: "info", titel: t("an_t_cop"), wert: z(c),
+        wertText: t(summe !== null ? "an_w_cop" : "an_w_cop_zeit"), text: t("an_cop_messwert"), quelle: "",
+        laeufe: heizCop.filter(laufVollstaendig).reverse(),
+      });
     } else {
       punkt({ gruppe: "heiz", id: "cop", stufe: "unbekannt", titel: t("an_t_cop"), wert: "--", text: t("an_cop_ohne"), quelle: "" });
     }
 
-    // COP der Warmwasserladungen (ab 5.32.5) gegenueber demselben Datenblatt
-    // bei der mittleren Vorlauftemperatur der Ladung, wie im Reiter COP;
-    // ueber 55 °C Vorlauf ist der Vergleichswert geschaetzt (datenblatt.js).
-    // Einen eigenen Warmwasserwert nennt Panasonic nur fuer das All-in-One
-    // mit 185-l-Speicher (SCOP nach EN 16147, Lastprofil L, Katalog 2026,
-    // S. 21); er gilt ueber das Jahr samt Speicher, nicht je Ladung.
+    // COP der Warmwasserladungen (ab 5.32.5): ebenfalls nur Messwert.
     const wwCop = laeufe.filter((l) => l.ww && l.cop !== null);
     if (wwCop.length) {
       const summe = copSumme(wwCop, "ww");
       const c = summe !== null ? summe : gewichtet(wwCop, (l) => l.cop);
-      const copText = t(summe !== null ? "an_w_cop" : "an_w_cop_zeit");
-      const ref = this._copReferenz();
-      const bewertet = wwCop.filter((l) => copStufe(l));
-      if (ref && bewertet.length) {
-        const q = gewichtet(bewertet, (l) => l.copQuote);
-        const unter = bewertet.filter((l) => copStufe(l) === "unter").sort((a, b) => a.copQuote - b.copQuote);
-        const u = unter.length;
-        const stufe = q < TOLERANZ ? "hinweis" : u ? "leicht" : "ok";
-        const geschaetzt = bewertet.some((l) => l.copGeschaetzt) ? ` ${t("an_copww_geschaetzt")}` : "";
-        punkt({
-          gruppe: "heiz", id: "copww", stufe, titel: t("an_t_copww"), wert: z(c),
-          wertText: `${copText} · ${tf(t("an_w_cop_dbl"), { p: z(q * 100, 0) })}`, richt: t("an_r_cop"),
-          text: tf(t(u ? "an_copww_unter" : "an_copww_ok"), { u, n: bewertet.length }) + geschaetzt,
-          quelle: ["cop", "keymark", "pana_m_ww"], ohne: t("an_ov_cop"),
-          schritt: u ? tf(t(u === 1 ? "an_sr_copww1" : "an_sr_copww"), { u }) : "", laeufe: u ? unter : null,
-        });
-      } else {
-        punkt({
-          gruppe: "heiz", id: "copww", stufe: "info", titel: t("an_t_copww"), wert: z(c), wertText: copText,
-          text: t(ref ? "an_copww_ohne_punkte" : "an_cop_ohne_ref"), quelle: "",
-        });
-      }
+      punkt({
+        gruppe: "heiz", id: "copww", stufe: "info", titel: t("an_t_copww"), wert: z(c),
+        wertText: t(summe !== null ? "an_w_cop" : "an_w_cop_zeit"), text: t("an_cop_messwert"), quelle: "",
+        laeufe: wwCop.filter(laufVollstaendig).reverse(),
+      });
     }
 
     /* ---------- Zusatzheizung und Abtauung ---------- */

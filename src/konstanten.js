@@ -21,7 +21,7 @@
  * You should have received a copy of the GNU General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
  */
-export const CARD_VERSION = "6.0.2";
+export const CARD_VERSION = "6.1.0";
 
 /* ------------------------------------------------------------------ *
  *  Zeichenraster
@@ -209,4 +209,14 @@ export const DEMO_PAARE = {
   TOP59: "SET45",
   SET28: "TOP99",
   TOP99: "SET28",
+};
+
+/**
+ * Baureihen zur Auswahl im Editor (cop_reference). Bis 6.0.2 waehlte das Feld
+ * das Datenblatt fuer den COP-Vergleich; der Vergleich ist entfallen. Die
+ * Kennung bleibt, damit bestehende Konfigurationen weiter die M-Serie nennen
+ * (Normalbereich des Anlagendrucks, siehe _anPanaSerie).
+ */
+export const BAUREIHEN = {
+  panasonic_tcap_m_12: "Panasonic Aquarea T-CAP M 12 kW (WH-WXG12ME5/ME8)",
 };

@@ -496,9 +496,6 @@ export const stilKarte = {
         border-bottom: 1px solid var(--c-26303f); white-space: nowrap; }
       .lhc-ww-tabelle td { padding: 5px; border-bottom: 1px solid var(--c-26303f); white-space: nowrap; vertical-align: top; }
       .lhc-ww-tabelle td small { display: block; font-size: 10.5px; color: var(--c-7e8ca0); }
-      .lhc-ww-tabelle td.lhc-ww-gut { color: #16A34A; font-weight: 700; }
-      .lhc-ww-tabelle td.lhc-ww-unter { color: #F5B70A; font-weight: 700; }
-      .lhc-ww-tabelle td.blass { opacity: 0.6; }
       .lhc-ww-tabelle tr.lhc-ww-aus td { opacity: 0.55; }
       .lhc-ww-urteil { display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px; border-radius: 12px;
         background: var(--c-1b2431); border: 1px solid var(--c-3a4557); border-left: 5px solid var(--c-7e8ca0); }
@@ -831,7 +828,6 @@ export const stilKarte = {
       .lhc-an-status.fehler { background: rgba(220, 59, 59, 0.12); border-color: rgba(220, 59, 59, 0.45); }
       .lhc-an-status[hidden] { display: none; }
       /* Legende der COP-Saeulen: Erwartungsstrich und flache Spur. */
-      .lhc-dia-strich { width: 14px; height: 3px; border-radius: 2px; background: var(--c-e8edf4); }
       .lhc-dia-farbe.flach { height: 5px; }
       .lhc-dia-farbe.sg { background: transparent; border: 1.4px dashed var(--c-98a6ba); box-sizing: border-box; }
       .lhc-takt-quelle { margin: 8px 0 0; font-size: 11.5px; line-height: 1.4; color: var(--c-7e8ca0); }

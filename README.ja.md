@@ -83,7 +83,7 @@ entities:
 | `language` | `auto` | `auto`、`de`、`en`、`fr`、`ja` |
 | `profil` | `auto` | `auto` は合うバリエーションを自動検出します。`keins` はプロファイルなし（記入したエンティティのみ）。または `heishamon_lutarym`、`heishamon`（MQTT 経由の HeishaMon）、`vicare`、`luxtronik2` などのバリエーション ID。一覧は[説明](docs/GERAETEPROFIL.ja.md)を参照 |
 | `buffer_present` | `auto` | 暖房バッファー：`auto` は TOP99 に従う、`true` または `false` |
-| `cop_reference` | 空 | COP 比較用データシート：`panasonic_tcap_m_12`（Panasonic Aquarea T-CAP M 12 kW、WH-WXG12ME5/ME8）。指定したときだけ COP タブで運転ごとに色分けします：データシートの92 %以上は緑（許容差 −8 %、HP KEYMARK）、未満は黄、試験点の範囲外は推定のみ（推定と表示）で淡色表示。空：COP は評価なし |
+| `cop_reference` | 空 | ヒートポンプのシリーズ。システム水圧の通常範囲にのみ使用：`panasonic_tcap_m_12`（Panasonic Aquarea T-CAP M 12 kW、WH-WXG12ME5/ME8）。空：HeishaMon（TOP92）の値。COP は評価せずに表示します |
 | `dhw_usable_temp` | 空 | 給湯が使えなくなるとみなすタンク温度（°C）。「給湯を観察」ウィンドウ（ヒートポンプのウィンドウのボタン）の保持時間に使います。空：値なし |
 | `heat_load_kw` | 空 | 住宅の設計暖房負荷（kW、EN 12831）。`design_outdoor_temp`、`hp_capacity_kw`、暖房限界温度 TOP77 とあわせて分析でバイバレントポイントを計算し、「この温度未満でヒーター作動」（TOP78）と補助ヒーターの運転時間を比較します |
 | `design_outdoor_temp` | 空 | 設置場所の設計外気温度（°C）。例：BWP 気候マップ（ドイツ、郵便番号別） |

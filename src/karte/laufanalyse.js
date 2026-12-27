@@ -1,5 +1,5 @@
 /**
- * Analyse eines COP-Laufs unter 92 % des Datenblatts. Zeigt alle
+ * Analyse eines einzelnen Laufs. Zeigt alle
  * Messwerte des Laufs, Befunde nur mit Messwert und Quelle und Vorschlaege
  * nur, wo die Wirkung eines Parameters belegt ist. Gesetzt wird erst nach
  * Bestaetigung im selben Fenster (optimieren.js).
@@ -198,7 +198,7 @@ export const laufanalyseKarte = {
     const t = (k) => this._t(k);
     const zeit = this._laZeit(l.von);
     const titel = tf(t("la_titel"), { z: zeit });
-    // Blaettern zwischen den gelben Laeufen, schlechtester zuerst.
+    // Blaettern zwischen den vollstaendigen Laeufen, neuester zuerst.
     const reihe = (this._copReihe || []).includes(l) ? this._copReihe : [l];
     const nr = reihe.indexOf(l);
     const quellen = (q) =>
@@ -210,8 +210,8 @@ export const laufanalyseKarte = {
         .join(" · ");
     const sub = tf(t("la_sub"), {
       w: t(l.ww ? "warmwasser" : "heizung"), von: zeit, bis: this._laZeit(l.bis), d: fmt(l.minuten, 0),
-      c: fmt(l.cop, 1), e: fmt(l.copErwartet, 1), p: fmt(l.copQuote * 100, 0),
-    }) + (l.copGeschaetzt ? ` · ${t("a_c_geschaetzt")}` : "");
+      c: fmt(l.cop, 1),
+    });
     const vorschlagHtml = (v, i) => `<div class="lhc-la-vorschlag">
         <div>${v.aenderungen.map((w) => `<b>${escapeHtml(this._laName(w))}</b>: ${escapeHtml(this._laWert(w, "ist"))} → <b>${escapeHtml(this._laWert(w, "neu"))}</b>`).join("<br>")}
           <small>${escapeHtml(v.grund)}</small></div>
@@ -225,7 +225,6 @@ export const laufanalyseKarte = {
         <button type="button" class="lhc-an-btn" data-la-gehe="${nr + 1}"${nr === reihe.length - 1 ? " disabled" : ""} aria-label="${escapeHtml(t("la_weiter"))}">▶</button>
       </div>` : ""}
       <div class="lhc-an-modal-sub">${escapeHtml(sub)}</div>
-      ${l.copGeschaetzt ? `<p class="lhc-la-ohne">${escapeHtml(t("la_geschaetzt"))}</p>` : ""}
       <div class="lhc-la-kopf">${escapeHtml(t("la_werte"))}</div>
       <table class="lhc-la-werte">${a.werte.map(([k, v]) => `<tr><td>${escapeHtml(k)}</td><td>${escapeHtml(v)}</td></tr>`).join("")}</table>
       <div class="lhc-la-kopf">${escapeHtml(t("la_befunde"))}</div>

@@ -29,7 +29,7 @@
 import { escapeHtml, fmt } from "../hilfsfunktionen.js";
 import { tf } from "../texte.js";
 import { SG_STATES } from "../konstanten.js";
-import { AUFFAELLIG, BEWERTET, GRENZE, MIT_KNOPF, QUELLEN, RANG, STUFEN } from "./analyse.js";
+import { AUFFAELLIG, BEWERTET, GRENZE, QUELLEN, RANG, STUFEN } from "./analyse.js";
 import { mittel } from "./auswertung.js";
 import { dauerText } from "./stromreiter.js";
 import { wwLadungen } from "./warmwasser.js";
@@ -216,7 +216,6 @@ export const analyseReiterKarte = {
           t0: d.t0, t1: d.t1, ventil: d.ventil, vd: d.vd, temp: d.wwTemp, aussen: d.aussen || [], vorlauf: d.vorlauf || [], e: [], w: [],
           abtau: d.abtau || [], cop: d.copW || [], pv: [], stabE: d.stabExtern || [], stabI: d.stabIntern || [], steril: [],
         },
-        this._copReferenz(),
       ).filter((l) => !l.angeschnitten && !l.laufend && !l.luecke);
       const titel = t("an_t_wwladezeit");
       if (!ladungen.length) {
@@ -543,9 +542,9 @@ export const analyseReiterKarte = {
       const stil = st.neutral ? "" : `background:color-mix(in srgb, ${st.css} 14%, transparent)`;
       return `<i class="lhc-an-chip${st.neutral ? " neutral" : ""}" style="color:${st.css};${stil}">${st.zeichen} ${e(t(kurz ? STUFEN[stufe].zahl || st.text : st.reiter || st.text))}</i>`;
     };
-    // Knopf zur Analyse je Lauf (COP unter 92 %), wie im Reiter COP.
+    // Knopf zur Analyse je Lauf, wie im Reiter COP.
     const laeufeKnopf = (p, nr) => {
-      if (!p.laeufe || !p.laeufe.length || !MIT_KNOPF.includes(p.stufe)) return "";
+      if (!p.laeufe || !p.laeufe.length) return "";
       const k = p.id === "copww" ? "an_copww_laeufe" : "an_cop_laeufe";
       return `<button type="button" class="lhc-an-knopf" data-an-laeufe="${nr}">⚙ ${e(p.laeufe.length === 1 ? t(`${k}_1`) : tf(t(`${k}_n`), { n: p.laeufe.length }))}</button>`;
     };
@@ -707,7 +706,7 @@ export const analyseReiterKarte = {
         if (p && p.aktion) this._zeigeVorschlag(p);
       });
     });
-    // Analyse je Lauf: blaettern zwischen den Laeufen unter 92 %.
+    // Analyse je Lauf: blaettern zwischen den Laeufen, neuester zuerst.
     liste.querySelectorAll("[data-an-laeufe]").forEach((b) => {
       b.addEventListener("click", () => {
         const p = this._anPunkte && this._anPunkte[Number(b.dataset.anLaeufe)];

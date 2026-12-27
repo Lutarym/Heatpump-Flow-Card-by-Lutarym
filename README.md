@@ -83,7 +83,7 @@ From 6.0.0 the keys are the names of the [name list](docs/NAMENSLISTE.md). Forme
 | `language` | `auto` | `auto`, `de`, `en`, `fr` or `ja` |
 | `profil` | `auto` | `auto` detects the matching variant automatically, `keins` no profile (only entered entities), or the ID of a variant such as `heishamon_lutarym`, `heishamon` (HeishaMon via MQTT), `vicare`, `luxtronik2`; list in the [guide](docs/GERAETEPROFIL.md) |
 | `buffer_present` | `auto` | Heating buffer: `auto` from TOP99, `true` or `false` |
-| `cop_reference` | empty | Datasheet for the COP comparison: `panasonic_tcap_m_12` (Panasonic Aquarea T-CAP M 12 kW, WH-WXG12ME5/ME8). Only then does the COP tab colour each run: green from 92 % of the datasheet (tolerance −8 %, HP KEYMARK), yellow below, outside the rating points only estimated, marked as an estimate and drawn pale. Empty: COP not rated |
+| `cop_reference` | empty | Heat pump series, only for the normal range of the system pressure: `panasonic_tcap_m_12` (Panasonic Aquarea T-CAP M 12 kW, WH-WXG12ME5/ME8). Empty: as reported by HeishaMon (TOP92). The card shows the COP without a rating |
 | `dhw_usable_temp` | empty | Tank temperature in °C below which hot water counts as no longer usable. Used for the holding time in the window "Monitor hot water" (button in the heat pump window). Empty: column without a value |
 | `heat_load_kw` | empty | Design heating load of the house in kW (EN 12831). With `design_outdoor_temp`, `hp_capacity_kw` and the heating limit TOP77, the analysis calculates the bivalence point and compares "heater on below" (TOP78) and the heater run time with it |
 | `design_outdoor_temp` | empty | Design outdoor temperature of the location in °C, e.g. from the BWP climate map (Germany, by postcode) |

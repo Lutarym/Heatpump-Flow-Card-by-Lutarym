@@ -13,13 +13,9 @@
  *    blieben 90 % der Anlagen unter 5.500 Starts im Jahr. Bei Invertern ist
  *    der Verlust durch Takten laut Dongellini und Morini (2019) gering,
  *    darum keine rote Stufe.
- *  - COP: Vergleich mit dem Datenblatt des im Editor gewaehlten Geraets bei
- *    gleicher Aussen- und Vorlauftemperatur (42watt: "Ein hoeherer COP ist
- *    nur bei gleicher Messbedingung besser."). Ab 92 % des Datenblatts gruen,
- *    darunter gelb (Toleranz -8 %, HP KEYMARK, siehe datenblatt.js). Eine
- *    zweite belegte Grenze fuer Rot gibt es nicht. Ausserhalb der
- *    Pruefpunkte geschaetzt und blasser gezeichnet (eigene Festlegung).
- *    Ohne Datenblatt oder bei unvollstaendigen Laeufen grau.
+ *  - COP: nur Messwert, ohne Bewertung und ohne Vergleich mit Werten des
+ *    Herstellers (ab 6.1.0, Vorgabe des Nutzers). Jeder vollstaendige Lauf
+ *    laesst sich einzeln ansehen (laufanalyse.js).
  *  - COP je Lauf: Waerme durch Strom, beides als Zeitintegral der
  *    Leistungswerte der Waermepumpe (TOP15/TOP16 beim Heizen, TOP40/TOP41
  *    beim Warmwasser, mit Zusatzblock XTOP3/XTOP0 und XTOP5/XTOP2). Das ist
@@ -33,7 +29,6 @@
  */
 import { abtauReihe, escapeHtml, fmt, groesster, indexBis, inLiterJeMinute, jePixel, kleinster, warmwasserZustand, zustandAn, zustandVon } from "../hilfsfunktionen.js";
 import { tf } from "../texte.js";
-import { DATENBLAETTER, TOLERANZ, datenblattSchaetzung } from "./datenblatt.js";
 import { sgReihe, sgVerstaerkt } from "./sgstufen.js";
 import { DW } from "./diagramme.js";
 
@@ -78,18 +73,12 @@ export function taktStufe(laeufe) {
   return { stufe: mittelwert < 10 ? "hinweis" : kurz ? "leicht" : "ok", kurz, mittel: mittelwert };
 }
 
-/** Farben der COP-Stufen: gruen im Rahmen, gelb darunter (geprueft, mit Zeichen). */
-const COP_FARBE = { gut: "#16A34A", unter: "#F5B70A" };
-
 /**
- * Stufe eines Laufs gegenueber dem Datenblatt: "gut" ab 92 %, "unter"
- * darunter, null ohne Vergleichswert oder wenn der Lauf nicht vollstaendig
- * im Zeitraum liegt.
+ * Laesst sich ein Lauf einzeln ansehen? Nur vollstaendige Laeufe mit COP,
+ * nicht ueber SG Ready (Stufe 3 oder 4).
  */
-export function copStufe(l) {
-  // Laeufe ueber SG Ready (Stufe 3 oder 4) werden nicht bewertet.
-  if (!l || l.sg || l.copQuote === null || l.copQuote === undefined || l.laufend || l.angeschnitten || l.luecke) return null;
-  return l.copQuote >= TOLERANZ ? "gut" : "unter";
+export function laufVollstaendig(l) {
+  return Boolean(l && !l.sg && l.cop !== null && !l.laufend && !l.angeschnitten && !l.luecke);
 }
 
 /**
@@ -309,17 +298,6 @@ export const auswertungKarte = {
     return HOEHE[art] || 220;
   },
 
-  /**
-   * Datenblatt fuer den COP-Vergleich laut Editor (cop_reference). Ohne
-   * Auswahl gibt es keinen Vergleich und keine Bewertung. Der Demomodus
-   * zeigt die T-CAP M 12 kW.
-   */
-  _copReferenz() {
-    if (this._config.demo) return "panasonic_tcap_m_12";
-    const k = this._config.cop_reference;
-    return k && DATENBLAETTER[k] ? k : "";
-  },
-
   /** Holt die Verlaeufe hoechstens alle fuenf Minuten. */
   _holeAuswertung() {
     const jetzt = Date.now();
@@ -535,14 +513,13 @@ export const auswertungKarte = {
    */
   _auswertungLaeufe(d) {
     // Je Datensatz nur einmal rechnen: Fenster und Analyse fragen mehrfach.
-    const ref = this._copReferenz();
-    if (this._laeufeCache && this._laeufeCache.d === d && this._laeufeCache.ref === ref) return this._laeufeCache.laeufe;
-    const laeufe = this._auswertungLaeufeRechnen(d, ref);
-    this._laeufeCache = { d, ref, laeufe };
+    if (this._laeufeCache && this._laeufeCache.d === d) return this._laeufeCache.laeufe;
+    const laeufe = this._auswertungLaeufeRechnen(d);
+    this._laeufeCache = { d, laeufe };
     return laeufe;
   },
 
-  _auswertungLaeufeRechnen(d, ref) {
+  _auswertungLaeufeRechnen(d) {
     // Unbekannte Werte von TOP8 (etwa "unavailable") beenden keinen Lauf.
     const laeufe = verdichterLaeufe(d.vd, d.t0, d.t1).map((x) => ({
       von: x.von, bis: x.bis, angeschnitten: x.anfang, laufend: x.offen, unbekannt: x.unbekannt,
@@ -595,11 +572,6 @@ export const auswertungKarte = {
       l.ruecklauf = mittelEigene(d.ruecklauf);
       l.kreis1 = mittelEigene(d.kreis1);
       l.kreis2 = mittelEigene(d.kreis2);
-      // Ausserhalb der Pruefpunkte geschaetzt und gekennzeichnet (siehe datenblatt.js).
-      const dbl = ref && l.aussen !== null && l.vorlauf !== null ? datenblattSchaetzung(ref, l.aussen, l.vorlauf) : null;
-      l.copErwartet = dbl ? dbl.wert : null;
-      l.copGeschaetzt = Boolean(dbl && dbl.geschaetzt);
-      l.copQuote = l.cop !== null && l.copErwartet ? l.cop / l.copErwartet : null;
       if (l.aussen === null) {
         const s = stand(d.aussen, l.von);
         l.aussen = s && !Number.isNaN(s.v) ? s.v : null;
@@ -695,16 +667,14 @@ export const auswertungKarte = {
   },
 
   /**
-   * COP je Lauf gegenueber dem Datenblatt bei gleicher Aussen- und
-   * Vorlauftemperatur: gruen ab 92 %, gelb darunter, grau ohne
-   * Vergleichswert. Gelbe Laeufe lassen sich analysieren (laufanalyse.js).
+   * COP je Lauf als Messwert, ohne Bewertung. Vollstaendige Laeufe lassen
+   * sich einzeln ansehen (laufanalyse.js).
    */
   _zeichneCop(g, liste, d, laeufe) {
     // Laeufe ueber SG Ready stehen im Bild, zaehlen aber nirgends mit.
     const alleCop = laeufe.filter((l) => l.cop !== null);
     const mitCop = alleCop.filter((l) => !l.sg);
     const sgCop = alleCop.filter((l) => l.sg);
-    const ref = this._copReferenz();
     const gewichtet = (ls, feld) => {
       const auswahl = ls.filter((l) => l[feld] !== null && l[feld] !== undefined);
       const dauer = auswahl.reduce((s, l) => s + l.minuten, 0);
@@ -714,27 +684,9 @@ export const auswertungKarte = {
     const ww = mitCop.filter((l) => l.ww);
     const z = (v) => (v === null ? "--" : fmt(v, 1));
 
-    // Stufen je Lauf und Kopf mit der Zahl der bewerteten Laeufe.
-    const bewertet = mitCop.filter((l) => copStufe(l));
-    const unter = bewertet.filter((l) => copStufe(l) === "unter");
-    const ohne = mitCop.length - bewertet.length;
-    const quote = gewichtet(bewertet, "copQuote");
-    let urteil;
-    if (!mitCop.length) {
-      urteil = this._auswertungUrteil(GRAU, "info", this._t("a_keine_cop"), "");
-    } else if (!ref) {
-      urteil = this._auswertungUrteil(GRAU, "info", this._t("a_c_t_ohne_ref"), this._t("a_c_d_ref"));
-    } else if (!bewertet.length) {
-      urteil = this._auswertungUrteil(GRAU, "info", this._t("a_c_t_keine"), tf(this._t("a_c_d_ohne"), { n: ohne }));
-    } else {
-      // Kurz: nur der Anteil am Datenblatt. Geschaetzte und unbewertete
-      // Laeufe zeigt das Bild (blass, grau) und die Legende.
-      const teile = [tf(this._t("a_c_d_quote_k"), { p: fmt(quote * 100, 0) })];
-      urteil = unter.length
-        ? this._auswertungUrteil(COP_FARBE.unter, "warn", tf(this._t("a_c_t_unter"), { u: unter.length, n: bewertet.length }), teile.join(" · "))
-        : this._auswertungUrteil(COP_FARBE.gut, "ok", tf(this._t("a_c_t_gut"), { n: bewertet.length }), teile.join(" · "));
-    }
-    let out = urteil;
+    let out = mitCop.length
+      ? this._auswertungUrteil(GRAU, "info", this._t("a_c_titel"), this._t("a_c_ohne"))
+      : this._auswertungUrteil(GRAU, "info", this._t("a_keine_cop"), "");
     // Waerme durch Strom ueber alle Laeufe; nur ohne Energiewerte das
     // Mittel der Laeufe nach Laufzeit.
     const summe = (art, ls) => {
@@ -751,15 +703,14 @@ export const auswertungKarte = {
       if (liste) liste.textContent = "";
       return;
     }
-    // Saeulen je Lauf: Hoehe = gemessener COP, Farbe = Stufe gegenueber dem
-    // Datenblatt, heller Strich = Datenblattwert. Eine Achse, die
+    // Saeulen je Lauf: Hoehe = gemessener COP. Eine Achse, die
     // Aussentemperatur steht als eigener Streifen darunter.
     const links = 44;
     const rechts = DW - 20;
     const oben = 132;
     const unten = 246;
     const zuX = (t) => links + ((t - d.t0) / (d.t1 - d.t0 || 1)) * (rechts - links);
-    const werte = alleCop.map((l) => l.cop).concat(alleCop.filter((l) => l.copErwartet !== null && !l.sg).map((l) => l.copErwartet));
+    const werte = alleCop.map((l) => l.cop);
     const cMax = Math.max(Math.ceil(groesster(werte)), 5);
     const zuY = (v) => unten - (Math.max(0, v) / cMax) * (unten - oben);
     for (let v = 0; v <= cMax; v++) {
@@ -776,27 +727,17 @@ export const auswertungKarte = {
       const xa = zuX(l.von);
       const w = Math.max(viele ? 1.5 : 5, zuX(l.bis) - xa - (viele ? 0 : 2));
       const y = zuY(l.cop);
-      const stufe = copStufe(l);
-      const mitStrich = l.copErwartet !== null && !l.sg;
-      const titel = `${this._t(l.ww ? "warmwasser" : "heizung")} · ${fmt(l.minuten, 0)} min · COP ${fmt(l.cop, 1)}${
-        mitStrich ? ` · ${tf(this._t(l.copGeschaetzt ? "a_c_dbl_s" : "a_c_dbl"), { c: fmt(l.copErwartet, 1) })} (${fmt(l.copQuote * 100, 0)} %)` : ""
-      }${l.aussen !== null ? ` · ${fmt(l.aussen, 1)} °C` : ""}${l.vorlauf !== null ? ` · VL ${fmt(l.vorlauf, 0)} °C` : ""}${
+      const titel = `${this._t(l.ww ? "warmwasser" : "heizung")} · ${fmt(l.minuten, 0)} min · COP ${fmt(l.cop, 1)}${l.aussen !== null ? ` · ${fmt(l.aussen, 1)} °C` : ""}${l.vorlauf !== null ? ` · VL ${fmt(l.vorlauf, 0)} °C` : ""}${
         l.sg ? ` · ${this._t("a_sg_nicht")}` : ""}`;
       const r = Math.min(3, w / 2, unten - y);
-      // Gelbe Saeulen oeffnen per Klick die Analyse des Laufs.
-      const klick = stufe === "unter" ? ` data-lauf="${laeufe.indexOf(l)}" class="lhc-cop-klick"` : "";
+      // Ein Klick auf einen vollstaendigen Lauf oeffnet seine Analyse.
+      const klick = laufVollstaendig(l) ? ` data-lauf="${laeufe.indexOf(l)}" class="lhc-cop-klick"` : "";
       const form = `M${xa.toFixed(1)} ${unten}V${(y + r).toFixed(1)}Q${xa.toFixed(1)} ${y.toFixed(1)} ${(xa + r).toFixed(1)} ${y.toFixed(1)}H${(xa + w - r).toFixed(1)}Q${(xa + w).toFixed(1)} ${y.toFixed(1)} ${(xa + w).toFixed(1)} ${(y + r).toFixed(1)}V${unten}Z`;
       // SG Ready: nur gestrichelter Umriss, ohne Bewertung.
       out += l.sg
         ? `<path class="lhc-sg-lauf" d="${form}" fill="none" stroke="#98A6BA" stroke-width="1.4" stroke-dasharray="3 2"><title>${escapeHtml(titel)}</title></path>`
         : `<path d="${form}"
-                    fill="${stufe ? COP_FARBE[stufe] : NEUTRAL}"${l.laufend || l.angeschnitten || l.luecke ? ' opacity="0.55"' : stufe && l.copGeschaetzt ? ' fill-opacity="0.55"' : ""}${klick}><title>${escapeHtml(titel)}</title></path>`;
-      if (mitStrich) {
-        const ye = zuY(l.copErwartet).toFixed(1);
-        const ueber = viele ? 0 : 3;
-        out += `<line x1="${(xa - ueber).toFixed(1)}" x2="${(xa + w + ueber).toFixed(1)}" y1="${ye}" y2="${ye}"
-                      stroke="#E8EDF4" stroke-width="${viele ? 1.5 : 2.5}" stroke-linecap="round" pointer-events="none"/>`;
-      }
+                    fill="${NEUTRAL}"${l.laufend || l.angeschnitten || l.luecke ? ' opacity="0.55"' : ""}${klick}><title>${escapeHtml(titel)}</title></path>`;
       // Spur darunter: rot Heizen, blau Warmwasser.
       out += `<rect x="${xa.toFixed(1)}" y="${unten + 5}" width="${w.toFixed(1)}" height="5" rx="2" fill="${l.ww ? FARBE.ww : FARBE.heiz}"/>`;
     });
@@ -825,35 +766,26 @@ export const auswertungKarte = {
     });
 
     if (liste) {
-      // Stufen mit Zeichen und Text, Farbe nie allein.
       // Nur Eintraege, die im Bild vorkommen. Zeichen und Farbe bleiben
       // zusammen, damit ein Umbruch sie nicht trennt.
       const eintrag = (zeichen, text) => `<span class="lhc-leg">${zeichen}<span>${escapeHtml(this._t(text))}</span></span>`;
       const farbe = (f, extra = "") => `<span class="lhc-dia-farbe${extra}" style="background:${f}"></span>`;
-      const legende = (ref
-        ? [
-          bewertet.length > unter.length ? eintrag(farbe(COP_FARBE.gut), "a_c_l_gut") : "",
-          unter.length ? eintrag(farbe(COP_FARBE.unter), "a_c_l_unter") : "",
-          bewertet.some((l) => l.copGeschaetzt) ? eintrag(`<span class="lhc-dia-farbe" style="background:${COP_FARBE.gut};opacity:0.55"></span>`, "a_c_l_geschaetzt_k") : "",
-          ohne ? eintrag(farbe("var(--c-6b7a90)"), "a_c_l_ohne") : "",
-          eintrag('<span class="lhc-dia-strich"></span>', "a_c_vergleich_k"),
-        ]
-        : [eintrag(farbe("var(--c-6b7a90)"), "a_c_saeule")])
+      const legende = [eintrag(farbe("var(--c-6b7a90)"), "a_c_saeule")]
         .concat(
           sgCop.length ? eintrag('<span class="lhc-dia-farbe sg"></span>', "a_sg_nicht") : "",
           alleCop.some((l) => !l.ww) ? eintrag(farbe(FARBE.heiz, " flach"), "heizung") : "",
           alleCop.some((l) => l.ww) ? eintrag(farbe(FARBE.ww, " flach"), "warmwasser") : ""
         )
         .join("");
-      // Ein Knopf statt einer Liste: Die Analyse beginnt beim schlechtesten
-      // gelben Lauf, im Fenster wird zwischen den gelben Laeufen geblaettert.
-      const reihe = unter.slice().sort((x, y) => x.copQuote - y.copQuote);
+      // Ein Knopf statt einer Liste: Die Analyse beginnt beim neuesten Lauf,
+      // im Fenster wird durch die vollstaendigen Laeufe geblaettert.
+      const reihe = mitCop.filter(laufVollstaendig).reverse();
       this._copReihe = reihe;
       liste.innerHTML = `
         <div class="lhc-takt-legende">${legende}</div>
         ${reihe.length ? `<button type="button" class="lhc-an-knopf lhc-cop-analyse" id="cop-analyse">${escapeHtml(tf(this._t("a_c_analysieren_n"), { n: reihe.length }))}</button>` : ""}
         <details class="lhc-quelle"><summary>${escapeHtml(this._t("a_quelle_auf"))}</summary>
-          <p class="lhc-takt-quelle">${escapeHtml(this._t(ref ? "a_c_quelle" : "a_c_quelle_o"))}</p></details>`;
+          <p class="lhc-takt-quelle">${escapeHtml(this._t("a_c_quelle"))}</p></details>`;
       const knopf = liste.querySelector("#cop-analyse");
       if (knopf) knopf.addEventListener("click", () => this._zeigeLaufAnalyse(reihe[0]));
     }

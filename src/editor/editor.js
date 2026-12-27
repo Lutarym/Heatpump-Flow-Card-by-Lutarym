@@ -9,8 +9,7 @@ import { detectIntegration, feldArten, profilFuer, quellenZuordnung, standardNam
 import { hilfeDaten, ladeHilfe } from "../hilfe-laden.js";
 import { DEFAULT_CONFIG, ENTITY_FIELDS } from "../felder.js";
 import { escapeHtml, friendly } from "../hilfsfunktionen.js";
-import { DATENBLAETTER } from "../karte/datenblatt.js";
-import { CARD_VERSION } from "../konstanten.js";
+import { BAUREIHEN, CARD_VERSION } from "../konstanten.js";
 import { UEBERNEHMEN_OHNE_FELD, istName, migriereEntitaeten } from "../namen.js";
 import { AUTO_PROFIL, KEIN_PROFIL, bereitFuer } from "../profile.js";
 import { EIGENE_SPRACHEN, registriereSprachen, spracheBekannt } from "../sprachen.js";
@@ -219,7 +218,7 @@ export class LutarymHeatpumpCardEditor extends HTMLElement {
             <span>${this._t("e_cop_ref")}<em>${this._t("e_cop_ref_h")}</em></span>
             <select id="opt-cop-ref">
               <option value="">${this._t("e_cop_ref_kein")}</option>
-              ${Object.entries(DATENBLAETTER).map(([k, v]) => `<option value="${k}">${escapeHtml(v.name)}</option>`).join("")}
+              ${Object.entries(BAUREIHEN).map(([k, v]) => `<option value="${k}">${escapeHtml(v)}</option>`).join("")}
             </select>
           </label>
           <label class="ed-row">
@@ -877,7 +876,7 @@ export class LutarymHeatpumpCardEditor extends HTMLElement {
     });
     put("opt-puffer", this._config.buffer_present === true ? "ja" : this._config.buffer_present === false ? "nein" : "auto");
     put("opt-zirk", this._config.circulation_present === true ? "ja" : this._config.circulation_present === false ? "nein" : "auto");
-    put("opt-cop-ref", DATENBLAETTER[this._config.cop_reference] ? this._config.cop_reference : "");
+    put("opt-cop-ref", BAUREIHEN[this._config.cop_reference] ? this._config.cop_reference : "");
     put("opt-wp-bezug", this._config.hp_capacity_ref === "a7" ? "a7" : "");
     put("opt-ww-nutzbar", Number.isFinite(parseFloat(this._config.dhw_usable_temp)) ? this._config.dhw_usable_temp : "");
     [["opt-heizlast", "heat_load_kw"], ["opt-nat", "design_outdoor_temp"], ["opt-wp-leistung", "hp_capacity_kw"], ["opt-stab-max", "heater_share_max"], ["opt-raum1", "hk1_room_target"], ["opt-raum2", "hk2_room_target"]]
