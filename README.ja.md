@@ -249,4 +249,4 @@ entities:
 
 ## ライセンス
 
-GNU General Public License v3.0。[LICENSE](LICENSE) を参照してください。
+GNU General Public License v3.0 (GPL-3.0)、LICENSE を参照。
