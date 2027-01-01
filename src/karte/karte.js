@@ -136,12 +136,14 @@ export class LutarymHeatpumpCard extends HTMLElement {
     // Geht ein Fenster der Karte auf oder zu, werden die Animationen der
     // Kacheln kurz danach neu angelegt (takt.js, _taktSpaeter). Die
     // Fenster sind direkte Kinder von ha-card und werden ueber hidden
-    // geschaltet.
+    // geschaltet. Wird hidden nur erneut mit demselben Wert geschrieben,
+    // ging kein Fenster auf oder zu.
     if (!this._fensterWache && typeof MutationObserver !== "undefined" && this.shadowRoot) {
       this._fensterWache = new MutationObserver((liste) => {
-        if (liste.some((m) => m.target.parentElement && m.target.parentElement.localName === "ha-card")) this._taktSpaeter();
+        if (liste.some((m) => (m.oldValue !== null) !== m.target.hasAttribute("hidden")
+          && m.target.parentElement && m.target.parentElement.localName === "ha-card")) this._taktSpaeter();
       });
-      this._fensterWache.observe(this.shadowRoot, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+      this._fensterWache.observe(this.shadowRoot, { subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ["hidden"] });
     }
     // Ebenso, wenn die Seite wieder sichtbar wird oder den Fokus bekommt.
     if (!this._sichtRuf) {
@@ -376,7 +378,34 @@ export class LutarymHeatpumpCard extends HTMLElement {
    */
   _halte(id, wert) {
     if (!this._gehalten) this._gehalten = {};
-    this._gehalten[id] = { wert, bis: Date.now() + HOLD_MS };
+    if (this._gehalten[id]) clearTimeout(this._gehalten[id].uhr);
+    const eintrag = { wert, bis: Date.now() + HOLD_MS };
+    this._gehalten[id] = eintrag;
+    // Nach Ablauf gilt wieder der gemeldete Wert, auch wenn bis dahin keine
+    // neue Meldung kommt.
+    eintrag.uhr = setTimeout(() => this._halteLos(id, eintrag), HOLD_MS);
+    return eintrag;
+  }
+
+  /** Loest einen vorgemerkten Wert, sofern er noch gilt, und zeigt den gemeldeten. */
+  _halteLos(id, eintrag) {
+    clearTimeout(eintrag.uhr);
+    if (!this._gehalten || this._gehalten[id] !== eintrag) return;
+    delete this._gehalten[id];
+    if (this.isConnected && this._built && this._quelle) this._render();
+  }
+
+  /**
+   * Sendet einen Schaltbefehl und merkt den neuen Zustand vor, damit die
+   * Karte ihn sofort zeigt. Lehnt Home Assistant den Befehl ab, gilt gleich
+   * wieder der gemeldete Zustand. Der Demomodus antwortet selbst sofort.
+   */
+  _schalteSofort(id, wert, bereich, dienst, daten) {
+    const eintrag = this._config.demo ? null : this._halte(id, wert);
+    const antwort = this._quelle.callService(bereich, dienst, daten);
+    if (eintrag && antwort && typeof antwort.catch === "function") {
+      antwort.catch(() => this._halteLos(id, eintrag));
+    }
   }
 
   /** Liefert den vorgemerkten Wert, solange er gilt. */
@@ -384,6 +413,7 @@ export class LutarymHeatpumpCard extends HTMLElement {
     const eintrag = this._gehalten && this._gehalten[id];
     if (!eintrag) return null;
     if (Date.now() > eintrag.bis || istWert === eintrag.wert) {
+      clearTimeout(eintrag.uhr);
       delete this._gehalten[id];
       return null;
     }
@@ -399,23 +429,31 @@ export class LutarymHeatpumpCard extends HTMLElement {
   _zoneSchalten(nummer) {
     const id = this._e("SET17");
     if (!id) return;
-    const jetzt = numState(this._quelle, this._e("TOP94"));
+    const jetzt = this._zonenStand();
     const zone1 = jetzt === null ? true : jetzt === 0 || jetzt === 2;
     const zone2 = jetzt === null ? true : jetzt === 1 || jetzt === 2;
     const neu1 = nummer === 1 ? !zone1 : zone1;
     const neu2 = nummer === 2 ? !zone2 : zone2;
     if (!neu1 && !neu2) return;
     const wert = neu1 && neu2 ? 2 : neu1 ? 0 : 1;
-    this._quelle.callService("select", "select_option", {
+    this._schalteSofort("zonen", wert, "select", "select_option", {
       entity_id: id,
       option: `mode_${wert}`,
     });
+    this._syncAktionen();
+  }
+
+  /** Aktive Zonen laut TOP94 oder der gerade gesetzte, noch nicht gemeldete Stand. */
+  _zonenStand() {
+    const ist = numState(this._quelle, this._e("TOP94"));
+    const gehalten = this._gehaltenerWert("zonen", ist);
+    return gehalten !== null ? gehalten : ist;
   }
 
   /** Ist der genannte Heizkreis aktiv? Rueckgabe null bei Unkenntnis. */
   _zoneAktiv(nummer) {
     if (!this._e("TOP94")) return null;
-    const jetzt = numState(this._quelle, this._e("TOP94"));
+    const jetzt = this._zonenStand();
     if (jetzt === null) return null;
     return nummer === 1 ? jetzt === 0 || jetzt === 2 : jetzt === 1 || jetzt === 2;
   }
