@@ -258,12 +258,14 @@ export const dialogKarte = {
     if (!switchId) return;
 
     const state = this._hass.states[switchId];
-    const currentState = state ? state.state : "off";
-    const newState = currentState === "on" ? "off" : "on";
+    const ist = Boolean(state && state.state === "on");
+    const gehalten = this._gehaltenerWert("zirk", ist);
+    const neu = !(gehalten !== null ? gehalten : ist);
 
-    this._hass.callService("homeassistant", "turn_" + newState, {
+    this._schalteSofort("zirk", neu, "homeassistant", neu ? "turn_on" : "turn_off", {
       entity_id: switchId,
     });
+    this._update();
   },
 
   _oeffneDialog(f) {
@@ -278,7 +280,10 @@ export const dialogKarte = {
       !a.feld ? true : Boolean(this._e(a.feld))
     );
     this._dialogGruppen = f.werte || [];
-    if (this._gehalten) delete this._gehalten["dialog"];
+    if (this._gehalten && this._gehalten["dialog"]) {
+      clearTimeout(this._gehalten["dialog"].uhr);
+      delete this._gehalten["dialog"];
+    }
 
     sr.getElementById("dlg-title").textContent =
       (f.titel && this._t(f.titel)) || this._name(f.beschriftung) || this._t("f_einstellen");
@@ -318,6 +323,13 @@ export const dialogKarte = {
     const ausStatus = pruefe(a.status);
     if (ausStatus !== null) return ausStatus;
     return pruefe(a.feld);
+  },
+
+  /** Gezeigter Zustand: der gerade geschaltete, bis die Anlage ihn meldet. */
+  _zustandGezeigt(a) {
+    const ist = this._zustand(a);
+    const gehalten = this._gehaltenerWert(`schalter:${a.feld}`, ist);
+    return gehalten !== null ? gehalten : ist;
   },
 
   /** Baut die Bedienelemente des offenen Fensters auf. */
@@ -434,7 +446,7 @@ export const dialogKarte = {
       if (a.typ === "auswahl") {
         el.addEventListener("change", () => {
           const id = this._e(a.feld);
-          this._quelle.callService("select", "select_option", {
+          this._schalteSofort(`auswahl:${a.feld}`, el.value, "select", "select_option", {
             entity_id: id,
             option: el.value,
           });
@@ -505,22 +517,24 @@ export const dialogKarte = {
       } else {
         el.addEventListener("click", () => {
           const id = this._e(a.feld);
-          const an = this._zustand(a);
+          const an = this._zustandGezeigt(a);
+          const neu = an !== true;
           // Auswahlfeld mit zwei Optionen: ueber die Position schalten,
           // nicht ueber feste Texte wie "on".
           const bereich = String(id || "").split(".")[0];
           if (bereich === "select" || bereich === "input_select") {
             const optionen = zweiOptionen(this._quelle, id);
             if (!optionen) return;
-            this._quelle.callService(bereich, "select_option", {
+            this._schalteSofort(`schalter:${a.feld}`, neu, bereich, "select_option", {
               entity_id: id,
-              option: optionen[an === true ? 0 : 1],
+              option: optionen[neu ? 1 : 0],
             });
-            return;
+          } else {
+            this._schalteSofort(`schalter:${a.feld}`, neu, "homeassistant", neu ? "turn_on" : "turn_off", {
+              entity_id: id,
+            });
           }
-          this._quelle.callService("homeassistant", an === true ? "turn_off" : "turn_on", {
-            entity_id: id,
-          });
+          this._syncAktionen();
         });
       }
     });
@@ -628,7 +642,10 @@ export const dialogKarte = {
             .join("");
           el.dataset.kennung = kennung;
         }
-        if (el.value !== st.state) el.value = st.state;
+        // Die gerade getroffene Wahl bleibt stehen, bis die Anlage sie meldet.
+        const gehalten = this._gehaltenerWert(`auswahl:${a.feld}`, st.state);
+        const zeigen = gehalten !== null ? gehalten : st.state;
+        if (el.value !== zeigen) el.value = zeigen;
       } else if (a.typ === "zone") {
         const aktiv = this._zoneAktiv(a.nummer);
         const andere = this._zoneAktiv(a.nummer === 1 ? 2 : 1);
@@ -643,7 +660,7 @@ export const dialogKarte = {
         if (el.disabled) el.textContent = this._t("r_einziger_kreis");
         farbeSetzen(el, el.disabled ? null : aktiv);
       } else {
-        const an = this._zustand(a);
+        const an = this._zustandGezeigt(a);
         el.textContent =
           an === null
             ? `${this._t(a.aus)} (${this._t("unbekannt")})`

@@ -132,7 +132,10 @@ export const aktualisierenKarte = {
     if (hinweis) {
       // Solange die Profile laden, gibt es noch keinen Hinweis.
       const laedt = !bereitFuer(this._config);
-      hinweis.hidden = gefunden > 0 || this._config.demo === true || laedt;
+      const weg = gefunden > 0 || this._config.demo === true || laedt;
+      // Nur bei einer Aenderung schreiben, sonst meldet jede Aktualisierung
+      // den Beobachtern eine Aenderung.
+      if (hinweis.hidden !== weg) hinweis.hidden = weg;
       if (gefunden === 0 && !laedt) {
         // Bei "auto" ohne passendes Profil fragt die Karte nach einem Profil.
         // Konnten die Profile nicht laden, sagt sie das.
@@ -149,7 +152,7 @@ export const aktualisierenKarte = {
     const stoerung = err !== null && !harmlos.includes(err);
     const alertEl = this._animEl("alert");
     if (alertEl) {
-      alertEl.hidden = !stoerung;
+      if (alertEl.hidden === stoerung) alertEl.hidden = !stoerung;
       if (stoerung) schreibText(alertEl, tf(this._t("s_stoerung"), { v: err }));
     }
 
@@ -296,7 +299,9 @@ export const aktualisierenKarte = {
 
     /* Zirkulationspumpe */
     const zirkId = this._e("EXT400");
-    const zirkAn = isOn(hass, zirkId) === true;
+    const zirkIst = isOn(hass, zirkId) === true;
+    const zirkGehalten = this._gehaltenerWert("zirk", zirkIst);
+    const zirkAn = zirkGehalten !== null ? zirkGehalten : zirkIst;
     zeige("zirkulation-group", this._zeigtZirkulation(hass));
     set("zirk-v", !zirkId ? "--" : wertText(zirkAn ? "läuft" : "aus", this._sp()));
     // Der Zustand steht im Namen: "Zirkulation · aus". So liegt er nicht
